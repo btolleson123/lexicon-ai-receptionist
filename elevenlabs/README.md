@@ -5,6 +5,7 @@
 - LLM: claude-sonnet-4-6, reasoning off. Voice: Maxine (`lHOlSpUWEUk3iowyCAWP`). TTS eleven_v4_turbo with the
   pronunciation dictionary "Lexicon AI Receptionist pronunciations" (`R5CGo0seFbHsF7bP8lWp`, Tolleson -> "Tawleson").
 - Keypad (DTMF) input on: 2 s timeout, # ends entry, keyed digits redacted from transcripts (partners can key in their PIN).
+- Lexi's first words come from the `opening_line` variable that /init returns (greeting, partner opening, or returned-call line).
 - Conversation-start webhook: `https://lexicon-reception-8618.twil.io/init`.
 - Tools:
   - `save_message` (`tool_5001m96gypbseb6ar0jctqzcy7pr`): POST `/save` with for_person, caller_name, organization,

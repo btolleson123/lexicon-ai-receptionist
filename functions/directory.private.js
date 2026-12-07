@@ -66,14 +66,17 @@ async function writeDoc(context, name, data, ttlSecs) {
   catch (e) { await docs(context).create({ uniqueName: name, data: data, ttl: ttlSecs }); }
 }
 
-// The Twilio call, if it exists and is in progress right now; otherwise null.
+// The Twilio call, if it exists and hasn't ended; otherwise null. (A call that has just been connected
+// can still report "ringing" for a moment, so that counts as live too.)
 // Public functions use this to check a request belongs to a live call on Lexi's numbers.
 async function liveCall(context, sid) {
   if (!/^CA[0-9a-f]{32}$/.test(String(sid || ''))) return null;
   try {
     const c = await context.getTwilioClient().calls(sid).fetch();
-    return c.status === 'in-progress' ? c : null;
-  } catch (e) { return null; }
+    if (c.status === 'in-progress' || c.status === 'ringing') return c;
+    console.log('liveCall: ' + sid + ' is ' + c.status);
+    return null;
+  } catch (e) { console.log('liveCall error: ' + e.message); return null; }
 }
 
 module.exports = { MAIN, SCREEN, STAFF, last10, codeForPhone, codeForName, readDoc, writeDoc, liveCall };
