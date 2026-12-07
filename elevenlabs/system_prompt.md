@@ -105,3 +105,4 @@ The caller's phone number is {{system__caller_id}}. Whenever you need a callback
 - Stephanie Cooper, Partner
 - Lori Geary, Partner: ask whether the caller is a reporter on a deadline. If yes, set urgency to "Reporter on deadline".
 - Billy Linville, Partner
+- Wendy Tiegreen, Partner (also called Wendy White Tiegreen)

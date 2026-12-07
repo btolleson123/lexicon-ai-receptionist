@@ -1,7 +1,7 @@
 // Shared settings and helpers for the Lexicon AI receptionist ("Lexi").
 // Private function: the internet can't reach it. Other functions load it with
 //   const dir = require(Runtime.getFunctions()['directory'].path);
-// Staff codes 01-14 are also used in Lexi's ElevenLabs update_state tool (ww01..ww14). Keep them in sync.
+// Staff codes 01-15 are also used in Lexi's ElevenLabs update_state tool (ww01..ww15). Keep them in sync.
 
 const MAIN = '+14704083100';   // Lexi's main number
 const SCREEN = '+14707123437'; // screening line for transfers; also the partner line
@@ -20,7 +20,8 @@ const STAFF = {
   '11': { first: 'Tori', full: 'Tori Cooper', cell: '+13106838531' },
   '12': { first: 'Stephanie', full: 'Stephanie Cooper', cell: '+14046675959' },
   '13': { first: 'Lori', full: 'Lori Geary', cell: '+17702652769' },
-  '14': { first: 'Billy', full: 'Billy Linville', cell: '+14044327242' }
+  '14': { first: 'Billy', full: 'Billy Linville', cell: '+14044327242' },
+  '15': { first: 'Wendy', full: 'Wendy Tiegreen', cell: '+16785700341', aliases: ['wendy white tiegreen', 'wendy tigreen', 'wendy white tigreen', 'wendy white'] }
 };
 
 function last10(n) { return String(n || '').replace(/\D/g, '').slice(-10); }

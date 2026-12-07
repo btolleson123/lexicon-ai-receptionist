@@ -11,6 +11,6 @@
   - `save_message` (`tool_5001m96gypbseb6ar0jctqzcy7pr`): POST `/save` with for_person, caller_name, organization,
     callback_number, reason, urgency, call_type, plus `caller_id` = `system__caller_id` and `call_sid` = `system__call_sid`.
   - `check_partner_pin` (`tool_5401m9837vhhf48tafmejga3vtm1`): POST `/partner` with pin, `caller_id`, `call_sid`.
-  - `update_state`: sets `staff_code` to ww01..ww14 before a transfer.
+  - `update_state`: sets `staff_code` to ww01..ww15 before a transfer.
   - `transfer_to_number`: one rule to +1 470-712-3437 with post-dial digits `{{staff_code}}`.
   - `end_call`.
