@@ -25,6 +25,9 @@ exports.handler = async function (context, event, callback) {
       if (trusted) {
         try { await dir.writeDoc(context, 'partner_' + dir.last10(event.From), { code: code, sid: event.CallSid, at: Date.now() }, 300); }
         catch (e) { console.log('partner flag error', e.message); }
+        // A carrier-verified staff cell is a person dialing in, never a Lexi transfer, so skip the digit wait.
+        t.dial(dir.MAIN); // no callerId, so the main line sees the caller's own number
+        return callback(null, t);
       }
     }
     // Lexi sends the code right away; a person sends nothing, so wait only briefly for them.

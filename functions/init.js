@@ -45,7 +45,7 @@ exports.handler = async function (context, event, callback) {
         const first = dir.STAFF[flag.code].first;
         vars.partner_mode = 'yes';
         vars.partner_name = first;
-        vars.partner_opening = 'Hey ' + first + ", it's Lexi. What's your PIN?";
+        vars.partner_opening = 'Hey ' + first + ", it's Lexi. Tell me your PIN.";
       }
     }
   }
