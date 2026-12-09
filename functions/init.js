@@ -4,16 +4,95 @@
 // ElevenLabs sends caller_id, called_number, call_sid, agent_id and conversation_id.
 // Anything beyond the defaults is only returned for a live Twilio call on Lexi's main number.
 const dir = require(Runtime.getFunctions()['directory'].path);
+const https = require('https');
+
+// ---- Office hours (Eastern time): Mon-Fri 9:00am-6:30pm, minus closures in Airtable "Office Closures". ----
+const TZ = 'America/New_York';
+const OPEN_MIN = 9 * 60, CLOSE_MIN = 18 * 60 + 30;
+const CLOSURES = 'tbljfNfU3rOuG1UJ9';
+const F = { from: 'fldErQTFpMDLZSn5W', reopens: 'fldhMODv7zGxyFAoO', says: 'fldUtZreuD1kAgQOW', active: 'fldo8tP7WNUd4SeaY' };
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// Eastern wall-clock parts for an instant.
+function et(d) {
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', weekday: 'short' })
+    .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+  return { y: +p.year, m: +p.month, d: +p.day, min: (+p.hour) * 60 + (+p.minute), dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
+}
+// The instant of an Eastern wall-clock time (handles daylight saving).
+function etInstant(y, m, d, min) {
+  const guess = Date.UTC(y, m - 1, d, Math.floor(min / 60), min % 60);
+  const w = et(new Date(guess));
+  const off = (Date.UTC(w.y, w.m - 1, w.d, Math.floor(w.min / 60), w.min % 60) - guess);
+  return new Date(guess - off);
+}
+function getJson(url, token) {
+  return new Promise(function (resolve, reject) {
+    const req = https.get(url, { headers: { Authorization: 'Bearer ' + token } }, function (res) {
+      let body = '';
+      res.on('data', function (c) { body += c; });
+      res.on('end', function () {
+        if (res.statusCode !== 200) return reject(new Error('Airtable HTTP ' + res.statusCode));
+        try { resolve(JSON.parse(body)); } catch (e) { reject(e); }
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(3000, function () { req.destroy(new Error('Airtable timeout')); });
+  });
+}
+async function closures(token) {
+  if (!token) return [];
+  try {
+    const f = encodeURIComponent('AND({Active}, IS_AFTER({Reopens}, NOW()))');
+    const data = await getJson('https://api.airtable.com/v0/appmAPCeSjXd9UYBv/' + CLOSURES + '?returnFieldsByFieldId=true&pageSize=100&filterByFormula=' + f, token);
+    return (data.records || []).map(function (r) {
+      return { from: new Date(r.fields[F.from]), to: new Date(r.fields[F.reopens]), says: String(r.fields[F.says] || '').trim() };
+    }).filter(function (c) { return !isNaN(c.from) && !isNaN(c.to); });
+  } catch (e) { console.log('closures error: ' + e.message); return []; }
+}
+async function officeHours(token, now) {
+  now = now || new Date();
+  const list = await closures(token);
+  const inClosure = function (t) { return list.find(function (c) { return c.from <= t && t < c.to; }); };
+  const n = et(now);
+  // Next opening: first weekday 9:00am after now that isn't inside a closure.
+  let reopen = null;
+  for (let i = 0; i < 60 && !reopen; i++) {
+    const day = et(new Date(Date.UTC(n.y, n.m - 1, n.d + i, 12)));
+    if (day.dow === 0 || day.dow === 6) continue;
+    const t = etInstant(day.y, day.m, day.d, OPEN_MIN);
+    if (t > now && !inClosure(t)) reopen = t;
+  }
+  const closure = inClosure(now);
+  let status, note;
+  if (closure) { status = 'closed'; note = 'the office is closed' + (closure.says ? ' ' + closure.says : ' today'); }
+  else if (n.dow === 0 || n.dow === 6) { status = 'weekend'; note = 'the office is closed for the weekend'; }
+  else if (n.min < OPEN_MIN) { status = 'before_open'; note = "the office hasn't opened yet this morning"; }
+  else if (n.min >= CLOSE_MIN) { status = 'after_close'; note = n.dow === 5 ? 'the office has already closed for the weekend' : 'the office has already closed for the day'; }
+  else status = 'open';
+  let when = 'when the office opens';
+  if (reopen) {
+    const r = et(reopen);
+    const days = Math.round((Date.UTC(r.y, r.m - 1, r.d) - Date.UTC(n.y, n.m - 1, n.d)) / 86400000);
+    when = days === 0 ? 'this morning at 9' : days === 1 ? 'tomorrow morning' : days < 7 ? DAYS[r.dow] + ' morning' : DAYS[r.dow] + ', ' + MONTHS[r.m - 1] + ' ' + r.d;
+  }
+  return { office_status: status, office_note: status === 'open' ? '' : note, office_reopens: status === 'open' ? '' : when };
+}
 const GREETING = "Hello. This is Lexicon. I'm Lexi. How can I direct your call?";
 
+exports.officeHours = officeHours; // for local tests
 exports.handler = async function (context, event, callback) {
   const vars = {
     staff_code: 'ww01', // default; the update_state tool sets the real code before each transfer
     returned_call: 'no', returned_for: '', returned_for_full: '', returned_opening: '',
     prev_caller_name: '', prev_organization: '', prev_callback: '', prev_reason: '',
     partner_mode: 'no', partner_name: '', partner_opening: '',
-    opening_line: GREETING // Lexi's exact first words; set below for returned calls and the partner line
+    opening_line: GREETING, // Lexi's exact first words; set below for returned calls and the partner line
+    office_status: 'open', office_note: '', office_reopens: '' // set below from office hours
   };
+  Object.assign(vars, await officeHours(context.AIRTABLE_TOKEN));
   const call = await dir.liveCall(context, event.call_sid);
   const onMain = !!call && call.to === dir.MAIN;
 
@@ -53,6 +132,6 @@ exports.handler = async function (context, event, callback) {
   }
   if (vars.returned_call === 'yes') vars.opening_line = vars.returned_opening;
   else if (vars.partner_mode === 'yes') vars.opening_line = vars.partner_opening;
-  console.log('init: ' + (vars.returned_call === 'yes' ? 'returned call for ' + (vars.returned_for || '?') : vars.partner_mode === 'yes' ? 'partner line' : 'normal') + (call ? ' (' + call.status + ')' : ' (no live call)'));
+  console.log('init: ' + vars.office_status + ', ' + (vars.returned_call === 'yes' ? 'returned call for ' + (vars.returned_for || '?') : vars.partner_mode === 'yes' ? 'partner line' : 'normal') + (call ? ' (' + call.status + ')' : ' (no live call)'));
   return callback(null, { type: 'conversation_initiation_client_data', dynamic_variables: vars });
 };
