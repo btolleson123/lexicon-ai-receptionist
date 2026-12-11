@@ -39,17 +39,22 @@ function getJson(url, token) {
       });
     });
     req.on('error', reject);
-    req.setTimeout(3000, function () { req.destroy(new Error('Airtable timeout')); });
+    req.setTimeout(1500, function () { req.destroy(new Error('Airtable timeout')); });
   });
 }
+// Closures are cached for 5 minutes in a warm container so most calls don't wait on Airtable.
+let cache = { at: 0, list: null };
 async function closures(token) {
   if (!token) return [];
+  if (cache.list && Date.now() - cache.at < 5 * 60 * 1000) return cache.list;
   try {
     const f = encodeURIComponent('AND({Active}, IS_AFTER({Reopens}, NOW()))');
     const data = await getJson('https://api.airtable.com/v0/appmAPCeSjXd9UYBv/' + CLOSURES + '?returnFieldsByFieldId=true&pageSize=100&filterByFormula=' + f, token);
-    return (data.records || []).map(function (r) {
+    const list = (data.records || []).map(function (r) {
       return { from: new Date(r.fields[F.from]), to: new Date(r.fields[F.reopens]), says: String(r.fields[F.says] || '').trim() };
     }).filter(function (c) { return !isNaN(c.from) && !isNaN(c.to); });
+    cache = { at: Date.now(), list: list };
+    return list;
   } catch (e) { console.log('closures error: ' + e.message); return []; }
 }
 async function officeHours(token, now) {
@@ -80,7 +85,7 @@ async function officeHours(token, now) {
   }
   return { office_status: status, office_note: status === 'open' ? '' : note, office_reopens: status === 'open' ? '' : when };
 }
-const GREETING = "Hello. This is Lexicon. I'm Lexi. How can I direct your call?";
+const GREETING = "Hello. This is Lexicon Strategies. I'm Lexi. How can I direct your call?";
 
 exports.officeHours = officeHours; // for local tests
 exports.handler = async function (context, event, callback) {
@@ -92,8 +97,10 @@ exports.handler = async function (context, event, callback) {
     opening_line: GREETING, // Lexi's exact first words; set below for returned calls and the partner line
     office_status: 'open', office_note: '', office_reopens: '' // set below from office hours
   };
-  Object.assign(vars, await officeHours(context.AIRTABLE_TOKEN));
-  const call = await dir.liveCall(context, event.call_sid);
+  // Office hours and the live-call lookup run at the same time to keep the pause before Lexi short.
+  const both = await Promise.all([officeHours(context.AIRTABLE_TOKEN), dir.liveCall(context, event.call_sid)]);
+  Object.assign(vars, both[0]);
+  const call = both[1];
   const onMain = !!call && call.to === dir.MAIN;
 
   if (event.caller_id === dir.SCREEN) {
